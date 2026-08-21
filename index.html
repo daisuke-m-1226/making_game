@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>弾避けゲーム - キーボード操作版</title>
+    <style>
+        body {
+            margin: 0;
+            background: #111;
+            color: #fff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            font-family: sans-serif;
+            overflow: hidden;
+        }
+        canvas {
+            background: #222;
+            border: 2px solid #fff;
+        }
+    </style>
+</head>
+<body>
+    <h1>弾避けゲーム</h1>
+    <canvas id="gameCanvas" width="400" height="500"></canvas>
+    <p>操作方法: 矢印キー（移動） / スペースキー（リトライ）</p>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // プレイヤー設定
+        const player = {
+            x: 200,
+            y: 400,
+            radius: 8,
+            speed: 5,
+            color: '#00ffff'
+        };
+
+        // キー入力状態の管理
+        const keys = {
+            ArrowUp: false,
+            ArrowDown: false,
+            ArrowLeft: false,
+            ArrowRight: false
+        };
+
+        // ゲーム状態変数
+        let bullets = [];
+        let score = 0;
+        let gameOver = false;
+        let spawnInterval = 30;
+        let frameCount = 0;
+
+        // キーボード操作のイベントリスナー
+        window.addEventListener('keydown', (e) => {
+            if (e.code in keys) {
+                keys[e.code] = true;
+                e.preventDefault(); // 画面のスクロールを防止
+            }
+            if (gameOver && e.code === 'Space') {
+                resetGame();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.code in keys) {
+                keys[e.code] = false;
+            }
+        });
+
+        function resetGame() {
+            player.x = 200;
+            player.y = 400;
+            bullets = [];
+            score = 0;
+            spawnInterval = 30;
+            frameCount = 0;
+            gameOver = false;
+            gameLoop();
+        }
+
+        // スコアに応じたランク設定
+        function getRank(score) {
+            if (score >= 2000) return { title: 'S (伝説級)', color: '#gold' };
+            if (score >= 1500) return { title: 'A (達人)', color: '#ff44ff' };
+            if (score >= 1000) return { title: 'B (上級者)', color: '#00ffff' };
+            if (score >= 500)  return { title: 'C (一人前)', color: '#55ff55' };
+            return { title: 'D (初心者)', color: '#aaaaaa' };
+        }
+
+        function createBullet() {
+            const speedMultiplier = 1 + score / 500;
+            bullets.push({
+                x: Math.random() * canvas.width,
+                y: 0,
+                vx: (Math.random() - 0.5) * 2,
+                vy: (Math.random() * 2 + 2) * speedMultiplier,
+                radius: Math.random() * 4 + 4,
+                color: '#ff4444'
+            });
+        }
+
+        function updatePlayerPosition() {
+            if (keys.ArrowUp && player.y - player.radius > 0) player.y -= player.speed;
+            if (keys.ArrowDown && player.y + player.radius < canvas.height) player.y += player.speed;
+            if (keys.ArrowLeft && player.x - player.radius > 0) player.x -= player.speed;
+            if (keys.ArrowRight && player.x + player.radius < canvas.width) player.x += player.speed;
+        }
+
+        function gameLoop() {
+            if (gameOver) return;
+
+            frameCount++;
+            score++;
+
+            // キー入力でプレイヤーを動かす
+            updatePlayerPosition();
+
+            // 難易度上昇
+            if (score % 200 === 0 && spawnInterval > 5) {
+                spawnInterval--;
+            }
+
+            if (frameCount % spawnInterval === 0) {
+                createBullet();
+            }
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // プレイヤー描画
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+            ctx.fillStyle = player.color;
+            ctx.fill();
+            ctx.closePath();
+
+            // 弾の描画と衝突判定
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                const b = bullets[i];
+                b.x += b.vx;
+                b.y += b.vy;
+
+                ctx.beginPath();
+                ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+                ctx.fillStyle = b.color;
+                ctx.fill();
+                ctx.closePath();
+
+                const dx = player.x - b.x;
+                const dy = player.y - b.y;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+
+                if (distance < player.radius + b.radius) {
+                    gameOver = true;
+                }
+
+                if (b.y > canvas.height + 10 || b.x < -10 || b.x > canvas.width + 10) {
+                    bullets.splice(i, 1);
+                }
+            }
+
+            // スコア表示
+            ctx.fillStyle = '#fff';
+            ctx.font = '16px sans-serif';
+            ctx.fillText(`SCORE: ${score}`, 10, 25);
+
+            // ゲームオーバー画面とランク判定
+            if (gameOver) {
+                const rank = getRank(score);
+
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                ctx.textAlign = 'center';
+                
+                ctx.fillStyle = '#ff4444';
+                ctx.font = 'bold 32px sans-serif';
+                ctx.fillText('GAME OVER', canvas.width / 2, canvas.height / 2 - 50);
+
+                ctx.fillStyle = '#fff';
+                ctx.font = '18px sans-serif';
+                ctx.fillText(`最終スコア: ${score}`, canvas.width / 2, canvas.height / 2);
+
+                ctx.fillStyle = rank.color === '#gold' ? '#ffd700' : rank.color;
+                ctx.font = 'bold 24px sans-serif';
+                ctx.fillText(`ランク: ${rank.title}`, canvas.width / 2, canvas.height / 2 + 40);
+
+                ctx.fillStyle = '#aaa';
+                ctx.font = '14px sans-serif';
+                ctx.fillText('スペースキーでリトライ', canvas.width / 2, canvas.height / 2 + 90);
+                
+                ctx.textAlign = 'left';
+            } else {
+                requestAnimationFrame(gameLoop);
+            }
+        }
+
+        gameLoop();
+    </script>
+</body>
+</html>
